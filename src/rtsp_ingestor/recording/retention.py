@@ -34,6 +34,8 @@ class RetentionManager(threading.Thread):
 
     def run_once(self, now: float | None = None) -> dict[str, Any]:
         """Scan target directories and prune files exceeding age or size limits."""
+        if self.cfg.max_age_hours is None and self.cfg.max_total_gb is None:
+            return {"deleted": 0, "freed_bytes": 0, "remaining_bytes": 0}
         now = time.time() if now is None else now
         candidates: list[tuple[float, int, Path]] = []
         for root in self.dirs:
@@ -61,7 +63,7 @@ class RetentionManager(threading.Thread):
             too_old = max_age_s is not None and (now - mtime) > max_age_s
             over_quota = max_bytes is not None and total_bytes > max_bytes
             if not (too_old or over_quota):
-                continue
+                break
             try:
                 path.unlink()
             except OSError:
