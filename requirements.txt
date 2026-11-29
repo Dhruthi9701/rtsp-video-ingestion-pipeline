@@ -5,3 +5,5 @@ opencv-python-headless>=4.9   # resize + JPEG encode
 pydantic>=2.6                 # typed config validation
 PyYAML>=6.0
 python-dotenv>=1.0            # loads .env (keeps camera credentials out of git)
+fastapi>=0.110                # /healthz, /metrics, and live preview dashboard
+uvicorn>=0.27
