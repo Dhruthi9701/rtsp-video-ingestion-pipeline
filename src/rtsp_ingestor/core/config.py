@@ -178,6 +178,19 @@ class LoggingConfig(_Section):
         return v
 
 
+class RetentionConfig(_Section):
+    enabled: bool = False
+    max_age_hours: float | None = Field(None, gt=0)
+    max_total_gb: float | None = Field(None, gt=0)
+    check_interval_s: float = Field(60.0, gt=0)
+
+
+class ServerConfig(_Section):
+    enabled: bool = False
+    host: str = "127.0.0.1"
+    port: int = Field(8080, ge=1, le=65535)
+
+
 class AppConfig(_Section):
     camera: CameraConfig = Field(default_factory=CameraConfig)
     stream: StreamConfig = Field(default_factory=StreamConfig)
@@ -186,6 +199,8 @@ class AppConfig(_Section):
     reconnect: ReconnectConfig = Field(default_factory=ReconnectConfig)
     profiling: ProfilingConfig = Field(default_factory=ProfilingConfig)
     latency: LatencyConfig = Field(default_factory=LatencyConfig)
+    retention: RetentionConfig = Field(default_factory=RetentionConfig)
+    server: ServerConfig = Field(default_factory=ServerConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     run_duration_s: float | None = Field(None, gt=0)

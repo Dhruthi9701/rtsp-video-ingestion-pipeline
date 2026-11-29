@@ -55,6 +55,17 @@ latency:
   max_samples: 200000
   summary_interval_s: 30
 
+retention:
+  enabled: false              # set true to auto-prune old clips/frames
+  max_age_hours: 24           # delete media older than this (null = no age limit)
+  max_total_gb: 20.0          # cap total segments+frames size (null = no size cap)
+  check_interval_s: 60
+
+server:
+  enabled: false              # set true (or pass --port 8080) for /healthz, /metrics & live dashboard
+  host: 127.0.0.1
+  port: 8080
+
 output:
   root_dir: output
   timezone: local             # local | utc  (used for filenames)
