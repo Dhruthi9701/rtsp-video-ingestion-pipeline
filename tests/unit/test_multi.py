@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from rtsp_ingestor.core.exceptions import ConfigError
-from rtsp_ingestor.multi import build_worker_cmd, load_camera_specs
+from rtsp_ingestor.multi import _worker_env, build_worker_cmd, load_camera_specs
 
 
 def test_load_camera_specs_and_build_cmd(tmp_path: Path) -> None:
@@ -33,3 +33,9 @@ def test_load_camera_specs_rejects_empty(tmp_path: Path) -> None:
     p.write_text("cameras: []\n", encoding="utf-8")
     with pytest.raises(ConfigError):
         load_camera_specs(p)
+
+
+def test_worker_env_maps_rtsp_url_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CAM2_URL", "rtsp://user:pass@host/stream")
+    env = _worker_env({"name": "cam2", "rtsp_url_env": "CAM2_URL"})
+    assert env["RTSP_URL"] == "rtsp://user:pass@host/stream"

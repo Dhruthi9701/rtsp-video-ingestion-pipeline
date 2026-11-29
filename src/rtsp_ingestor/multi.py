@@ -48,6 +48,13 @@ def build_worker_cmd(cam: dict[str, Any], base_config: str, duration: float | No
     return cmd
 
 
+def _worker_env(cam: dict[str, Any]) -> dict[str, str]:
+    env = os.environ.copy()
+    if cam.get("rtsp_url_env") and cam["rtsp_url_env"] in env:
+        env["RTSP_URL"] = env[cam["rtsp_url_env"]]
+    return env
+
+
 def run_supervisor(
     cameras_path: str | Path,
     base_config: str = "config/config.yaml",
@@ -69,12 +76,9 @@ def run_supervisor(
 
     for cam in cams:
         name = cam["name"]
-        env = os.environ.copy()
-        if cam.get("rtsp_url_env") and cam["rtsp_url_env"] in env:
-            env["RTSP_URL"] = env[cam["rtsp_url_env"]]
         cmd = build_worker_cmd(cam, base_config, duration)
         log.info("Starting worker %s: %s", name, " ".join(cmd))
-        procs[name] = (cam, subprocess.Popen(cmd, env=env))
+        procs[name] = (cam, subprocess.Popen(cmd, env=_worker_env(cam)))
 
     try:
         while not stopping:
@@ -87,7 +91,7 @@ def run_supervisor(
                     log.warning("Worker %s exited with %d; restarting in 2s", name, rc)
                     time.sleep(2.0)
                     cmd = build_worker_cmd(cam, base_config, duration)
-                    procs[name] = (cam, subprocess.Popen(cmd))
+                    procs[name] = (cam, subprocess.Popen(cmd, env=_worker_env(cam)))
                     alive += 1
             if alive == 0:
                 break

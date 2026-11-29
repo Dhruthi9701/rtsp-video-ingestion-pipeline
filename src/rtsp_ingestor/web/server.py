@@ -81,7 +81,7 @@ async function refresh() {
     st.className = 'badge ' + (up ? 'ok' : 'bad');
     const c = d.metrics.counters || {};
     document.getElementById('k-frames').textContent = (c.frames_decoded || 0) + ' / ' + (c.frames_recorded || 0);
-    document.getElementById('k-dropped').textContent = c.record_errors || 0;
+    document.getElementById('k-dropped').textContent = d.frames_dropped ?? 0;
     const inp = (d.profile && d.profile.input) || {};
     document.getElementById('k-fps').textContent = (inp.fps && inp.fps.effective_capture) ?? '-';
     document.getElementById('k-kbps').textContent = (inp.bitrate_kbps && inp.bitrate_kbps.current_window) ?? '-';
@@ -226,8 +226,10 @@ def create_app(pipeline: Any, preview: _PreviewBuffer | None = None) -> FastAPI:
 
     @app.get("/api/status")
     def api_status() -> dict[str, Any]:
+        rec = pipeline.recorder.stats() if pipeline.recorder else {}
         return {
             "connected": pipeline.capture.connected.is_set(),
+            "frames_dropped": rec.get("frames_dropped", 0),
             "metrics": pipeline.metrics.snapshot(),
             "profile": pipeline.profiler.snapshot(),
             "latency": pipeline.latency.summary(),
