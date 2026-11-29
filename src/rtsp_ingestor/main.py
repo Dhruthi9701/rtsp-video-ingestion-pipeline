@@ -14,7 +14,6 @@ import signal
 import sys
 import threading
 import time
-from pathlib import Path
 from typing import Any
 
 from .core.config import AppConfig, load_config, parse_set_overrides
@@ -28,8 +27,11 @@ from .ingestion.rtsp_client import RtspClient
 from .monitoring.latency import LatencyTracker
 from .monitoring.metrics import PipelineMetrics
 from .monitoring.profiler import StreamProfiler, probe_media
-from .recovery.downtime_logger import DowntimeLogger
+from .multi import run_supervisor
+from .recording.retention import RetentionManager
 from .recording.segment_writer import SegmentWriter
+from .recovery.downtime_logger import DowntimeLogger
+from .web.server import TelemetryServer
 
 log = logging.getLogger(__name__)
 
@@ -83,7 +85,23 @@ class Pipeline:
         self._telemetry_csv = CsvAppender(cfg.output.reports_dir / "telemetry_timeseries.csv", TELEMETRY_FIELDS)
         self._started_ts = time.time()
 
+        self.retention: RetentionManager | None = None
+        if cfg.retention.enabled:
+            self.retention = RetentionManager(
+                cfg.retention,
+                [cfg.output.segments_dir, cfg.output.frames_dir],
+                self.stop_event,
+            )
+
+        self.server: TelemetryServer | None = None
+        if cfg.server.enabled:
+            self.server = TelemetryServer(self, host=cfg.server.host, port=cfg.server.port)
+
     def start(self) -> None:
+        if self.server is not None:
+            self.server.start()
+        if self.retention is not None:
+            self.retention.start()
         if self.recorder is not None:
             self.recorder.start()
         if self.extractor is not None:
@@ -143,12 +161,17 @@ class Pipeline:
     def shutdown(self) -> dict[str, Any]:
         log.info("Shutting down pipeline...")
         self.stop_event.set()
-        self.capture.join(timeout=15.0)
+        if self.capture.is_alive():
+            self.capture.join(timeout=15.0)
         self.bus.close()
-        if self.recorder is not None:
+        if self.recorder is not None and self.recorder.is_alive():
             self.recorder.join(timeout=30.0)
-        if self.extractor is not None:
+        if self.extractor is not None and self.extractor.is_alive():
             self.extractor.join(timeout=15.0)
+        if self.retention is not None and self.retention.is_alive():
+            self.retention.join(timeout=5.0)
+        if self.server is not None:
+            self.server.stop()
 
         profile = self.profiler.close()
         latency_summary = self.latency.summary()
@@ -206,6 +229,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         overrides["run_duration_s"] = args.duration
     if args.output is not None:
         overrides.setdefault("output", {})["root_dir"] = args.output
+    if args.port is not None:
+        srv = overrides.setdefault("server", {})
+        srv["enabled"] = True
+        srv["port"] = args.port
 
     cfg = load_config(args.config, overrides=overrides)
     cfg.require_source()
@@ -233,6 +260,11 @@ def _cmd_probe(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_multi(args: argparse.Namespace) -> int:
+    setup_logging(level="INFO")
+    return run_supervisor(args.cameras, base_config=args.config, duration=args.duration)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="rtsp-ingestor", description="Low-latency RTSP-over-TCP ingestion service")
     sub = p.add_subparsers(dest="command", required=True)
@@ -241,8 +273,15 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("-c", "--config", default="config/config.yaml", help="Path to YAML config file")
     run_p.add_argument("-d", "--duration", type=float, default=None, help="Run duration in seconds (default: unlimited)")
     run_p.add_argument("-o", "--output", default=None, help="Override output.root_dir")
+    run_p.add_argument("--port", type=int, default=None, help="Enable HTTP /healthz, /metrics & live dashboard on this port")
     run_p.add_argument("--set", action="append", default=[], help="Override config key, e.g. --set recording.segment_seconds=60")
     run_p.set_defaults(func=_cmd_run)
+
+    multi_p = sub.add_parser("multi", help="Run isolated ingestor workers for multiple cameras")
+    multi_p.add_argument("--cameras", default="config/cameras.example.yaml", help="Path to multi-camera YAML")
+    multi_p.add_argument("-c", "--config", default="config/config.yaml", help="Default base config YAML")
+    multi_p.add_argument("-d", "--duration", type=float, default=None, help="Run duration in seconds")
+    multi_p.set_defaults(func=_cmd_multi)
 
     probe_p = sub.add_parser("probe", help="Probe an RTSP URL (TCP) or local media file")
     probe_p.add_argument("target", help="RTSP URL or local video file path")
