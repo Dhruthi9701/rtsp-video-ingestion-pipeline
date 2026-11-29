@@ -71,3 +71,29 @@ def test_segment_writer_rolls_over_without_dropping_frames(tmp_path: Path) -> No
     assert writer.closed[0]["closed_reason"] == "rollover"
     assert writer.closed[1]["closed_reason"] == "rollover"
     assert writer.closed[2]["closed_reason"] == "shutdown"
+
+
+def test_segment_writer_quarantines_orphan_part_files(tmp_path: Path) -> None:
+    cfg = load_config(
+        overrides={"camera": {"name": "testcam"}, "output": {"root_dir": str(tmp_path)}},
+        use_env=False,
+        dotenv_path=None,
+    )
+    cfg.ensure_dirs()
+    day = cfg.output.segments_dir / "20261124"
+    day.mkdir(parents=True)
+    orphan_part = day / "testcam_seg0001.mp4.part"
+    orphan_tmp = day / "stale.tmp"
+    orphan_part.write_bytes(b"partial")
+    orphan_tmp.write_bytes(b"tmp")
+
+    stop = threading.Event()
+    bus = FrameBus(stop)
+    writer = SegmentWriter(cfg, bus, LatencyTracker(), StreamProfiler(cfg.output.reports_dir), PipelineMetrics())
+    bus.close()
+    writer.start()
+    writer.join(timeout=5.0)
+
+    assert not orphan_part.exists()
+    assert not orphan_tmp.exists()
+    assert (cfg.output.segments_dir / "quarantine" / "testcam_seg0001.mp4.part").is_file()
