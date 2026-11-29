@@ -87,8 +87,8 @@ def probe_media(path: str | Path, options: dict[str, str] | None = None, max_sec
             measured_fps = (n - 1) / (last_pts - first_pts)
         else:
             measured_fps = None
-        gops = [b - a for a, b in zip(key_idx, key_idx[1:])]
-        kint = [b - a for a, b in zip(key_times, key_times[1:])]
+        gops = [b - a for a, b in zip(key_idx, key_idx[1:], strict=False)]
+        kint = [b - a for a, b in zip(key_times, key_times[1:], strict=False)]
         rate = vs.average_rate or vs.guessed_rate
         p = Path(str(path))
         return {
