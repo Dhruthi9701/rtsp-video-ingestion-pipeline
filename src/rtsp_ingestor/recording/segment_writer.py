@@ -21,6 +21,7 @@ import json
 import logging
 import math
 import os
+import shutil
 import threading
 import time
 from dataclasses import dataclass
@@ -91,8 +92,23 @@ class SegmentWriter(threading.Thread):
         self.closed: list[dict[str, Any]] = []
         self._cur: _OpenSegment | None = None
         self.out_dir.mkdir(parents=True, exist_ok=True)
+        self._recover_orphans()
         self._manifest_csv = CsvAppender(self.out_dir / "segments_manifest.csv", MANIFEST_FIELDS)
         self._manifest_jsonl = open(self.out_dir / "segments_manifest.jsonl", "a", encoding="utf-8")
+
+    def _recover_orphans(self) -> None:
+        """Clean up leftover .tmp files and quarantine incomplete .part files from prior crashes."""
+        for tmp in self.out_dir.rglob("*.tmp"):
+            if tmp.is_file():
+                tmp.unlink(missing_ok=True)
+        quarantine = self.out_dir / "quarantine"
+        for part in self.out_dir.rglob("*.part"):
+            if not part.is_file() or quarantine in part.parents:
+                continue
+            quarantine.mkdir(parents=True, exist_ok=True)
+            dest = quarantine / part.name
+            shutil.move(str(part), str(dest))
+            log.warning("Quarantined incomplete segment from prior crash: %s", dest.name)
 
     # ------------------------------------------------------------------ thread
     def run(self) -> None:

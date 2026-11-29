@@ -15,10 +15,17 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src ./src
 COPY config ./config
-RUN pip install --no-cache-dir --no-deps .
+RUN pip install --no-cache-dir --no-deps . \
+    && useradd --create-home --shell /bin/bash ingestor \
+    && mkdir -p /app/output \
+    && chown -R ingestor:ingestor /app
 
+USER ingestor
 VOLUME ["/app/output"]
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)" || exit 1
 
 ENTRYPOINT ["rtsp-ingestor"]
 CMD ["run", "--config", "config/config.yaml"]
