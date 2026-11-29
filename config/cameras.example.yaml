@@ -1,0 +1,12 @@
+# Example multi-camera configuration for:
+#   rtsp-ingestor multi --cameras config/cameras.example.yaml
+cameras:
+  - name: cam01
+    rtsp_url_env: RTSP_URL          # reads RTSP_URL from environment / .env
+    output_dir: output/cam01
+    port: 8081
+
+  - name: simcam
+    config: config/config.simulator.yaml
+    output_dir: output/simcam
+    port: 8082
