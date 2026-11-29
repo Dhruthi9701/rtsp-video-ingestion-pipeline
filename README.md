@@ -10,6 +10,7 @@ A low-latency, fault-tolerant RTSP-over-TCP ingestion service built with Python,
 - **Input & Output Stream Profiling**: Captures resolution, codec/profile/pixel format, nominal vs. measured source vs. effective capture FPS, average/window/peak bitrate, and keyframe/GOP statistics; probes every closed output clip and exports structured **JSON** and **CSV** reports.
 - **Downtime Detection & Exponential Backoff**: Handles network drops, read timeouts (`read_timeout_s`), and silent decoder stalls (`stall_timeout_s`) without crashing. Reconnects with jittered exponential backoff and writes crash-safe (`flush` + `fsync`) logs (`downtime_events.jsonl`, `downtime_outages.csv`, `downtime_summary.json`).
 - **End-to-End Latency Quantification**: Measures per-stage monotonic latencies (`arrival -> decode`, `decode -> record`, `decode -> frame_saved`), source-clock delay variation (`source_jitter_ms`), and TCP handshake RTT floor, reporting `p50`, `p90`, `p95`, `p99`, and `max`.
+- **Observability, Retention & Multi-Camera**: Optional FastAPI live dashboard (`/`), MJPEG preview (`/stream.mjpeg`), `/healthz`, and Prometheus `/metrics` (`--port 8080`), automatic disk-quota/age retention cleanup, and `rtsp-ingestor multi` for multi-camera deployments.
 
 ---
 
@@ -90,6 +91,12 @@ rtsp-ingestor run --config config/config.yaml
 # Run for 11 minutes (produces 2+ full 5-minute clips)
 rtsp-ingestor run --config config/config.yaml --duration 660
 
+# Run with live web dashboard, /healthz, and Prometheus /metrics on port 8080
+rtsp-ingestor run --config config/config.yaml --port 8080
+
+# Run multiple isolated cameras from a single YAML
+rtsp-ingestor multi --cameras config/cameras.example.yaml
+
 # Probe stream metadata & verify TCP transport
 rtsp-ingestor probe "$RTSP_URL"
 ```
@@ -124,7 +131,7 @@ Runtime outputs are written under `output/` (configurable via `output.root_dir`)
 ```text
 samples/
 ├── live_camera/
-│   ├── segments/<YYYYMMDD>/
+│   ├── segments/
 │   │   ├── cam01_*_seg0001.mp4          # 5-min 640x360 H.264 clip #1
 │   │   ├── cam01_*_seg0002.mp4          # 5-min 640x360 H.264 clip #2
 │   │   ├── segments_manifest.csv
