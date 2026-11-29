@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import socket
-
 import pytest
 
 from rtsp_ingestor.core.config import StreamConfig
@@ -43,5 +41,5 @@ def test_parse_negotiated_transport_prefers_response_line() -> None:
 
 
 def test_classify_error_maps_timeout_and_eof() -> None:
-    assert isinstance(classify_error(socket.timeout("timed out")), StreamReadTimeout)
+    assert isinstance(classify_error(TimeoutError("timed out")), StreamReadTimeout)
     assert isinstance(classify_error(EOFError("end of file")), StreamEndedError)
