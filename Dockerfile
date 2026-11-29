@@ -18,6 +18,7 @@ COPY config ./config
 RUN pip install --no-cache-dir --no-deps .
 
 VOLUME ["/app/output"]
+EXPOSE 8080
 
 ENTRYPOINT ["rtsp-ingestor"]
 CMD ["run", "--config", "config/config.yaml"]
